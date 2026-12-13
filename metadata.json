@@ -1,0 +1,6 @@
+{
+  "name": "Venice Transparent Reverse Proxy",
+  "description": "Configurable Express + TypeScript transparent reverse proxy with Clerk/session login support driven by proxy.config.js.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
