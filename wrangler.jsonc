@@ -1,0 +1,6 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "veniceai-proxy",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-03-01"
+}

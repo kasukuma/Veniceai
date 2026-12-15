@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import { isIP } from 'node:net';
 import { createProxyHandler, attachWebSocketProxy } from './src/proxy/proxyServer.ts';
-import { loadProxyConfig } from './src/proxy/proxyUtils.ts';
+import { loadProxyConfig } from './src/proxy/proxyConfigLoader.ts';
 
 async function startServer() {
   const config = await loadProxyConfig();

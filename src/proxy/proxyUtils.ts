@@ -1,5 +1,3 @@
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { IncomingMessage } from 'node:http';
 import type {
   NormalizedProxyConfig,
@@ -162,13 +160,6 @@ export function normalizeProxyConfig(raw: RawProxyConfig): NormalizedProxyConfig
     websocket: raw.websocket ?? true,
     timeoutMs: Math.max(5000, Number(raw.timeoutMs ?? 120000) || 120000),
   };
-}
-
-export async function loadProxyConfig(configPath = path.resolve(process.cwd(), 'proxy.config.js')): Promise<NormalizedProxyConfig> {
-  const fileUrl = pathToFileURL(configPath).href;
-  const loaded = await import(`${fileUrl}?t=${Date.now()}`);
-  const raw: RawProxyConfig = loaded.default ?? loaded;
-  return normalizeProxyConfig(raw);
 }
 
 export function getProxyOrigin(req: Pick<IncomingMessage, 'headers'> & { protocol?: string }): string {
@@ -360,8 +351,10 @@ export function rewriteFlightStream(
   rewriteSegment: (segment: string) => string
 ): string {
   if (!flightText) return flightText;
-  const buf = Buffer.from(flightText, 'utf8');
-  const outParts: Buffer[] = [];
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const buf = encoder.encode(flightText);
+  const outParts: Uint8Array[] = [];
   let cursor = 0;
 
   while (cursor < buf.length) {
@@ -382,7 +375,7 @@ export function rewriteFlightStream(
       colonIdx + 2 < buf.length &&
       buf[colonIdx + 1] === 0x54
     ) {
-      const idStr = buf.subarray(lineStart, colonIdx).toString('ascii');
+      const idStr = decoder.decode(buf.subarray(lineStart, colonIdx));
       if (/^[0-9a-f]+$/i.test(idStr)) {
         let commaIdx = -1;
         const maxLenScan = Math.min(buf.length, colonIdx + 16);
@@ -394,20 +387,17 @@ export function rewriteFlightStream(
           if (buf[i] === 0x0a) break;
         }
         if (commaIdx > colonIdx + 2) {
-          const hexLenStr = buf.subarray(colonIdx + 2, commaIdx).toString('ascii');
+          const hexLenStr = decoder.decode(buf.subarray(colonIdx + 2, commaIdx));
           if (/^[0-9a-f]+$/i.test(hexLenStr)) {
             const byteLen = parseInt(hexLenStr, 16);
             const payloadStart = commaIdx + 1;
             const payloadEnd = payloadStart + byteLen;
             if (payloadEnd <= buf.length) {
-              const payloadStr = buf
-                .subarray(payloadStart, payloadEnd)
-                .toString('utf8');
+              const payloadStr = decoder.decode(buf.subarray(payloadStart, payloadEnd));
               const rewrittenPayload = rewriteSegment(payloadStr);
-              const rewrittenBuf = Buffer.from(rewrittenPayload, 'utf8');
-              const headerBuf = Buffer.from(
-                `${idStr}:T${rewrittenBuf.byteLength.toString(16)},`,
-                'utf8'
+              const rewrittenBuf = encoder.encode(rewrittenPayload);
+              const headerBuf = encoder.encode(
+                `${idStr}:T${rewrittenBuf.byteLength.toString(16)},`
               );
               outParts.push(headerBuf, rewrittenBuf);
               cursor = payloadEnd;
@@ -421,12 +411,19 @@ export function rewriteFlightStream(
     let nlIdx = buf.indexOf(0x0a, lineStart);
     if (nlIdx === -1) nlIdx = buf.length;
     else nlIdx = nlIdx + 1;
-    const lineStr = buf.subarray(lineStart, nlIdx).toString('utf8');
-    outParts.push(Buffer.from(rewriteSegment(lineStr), 'utf8'));
+    const lineStr = decoder.decode(buf.subarray(lineStart, nlIdx));
+    outParts.push(encoder.encode(rewriteSegment(lineStr)));
     cursor = nlIdx;
   }
 
-  return Buffer.concat(outParts).toString('utf8');
+  const outputLength = outParts.reduce((length, part) => length + part.byteLength, 0);
+  const output = new Uint8Array(outputLength);
+  let outputOffset = 0;
+  for (const part of outParts) {
+    output.set(part, outputOffset);
+    outputOffset += part.byteLength;
+  }
+  return decoder.decode(output);
 }
 
 function rewriteNextFlightInHtml(

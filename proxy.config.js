@@ -45,8 +45,8 @@ export default {
     stripHsts: true,
     stripCrossOriginPolicies: true,
     enableCorsForProxiedSubdomains: true,
-    // Use a consistent non-browser UA on Venice API subdomains so Node TLS matches UA (avoids Cloudflare 403)
-    // while keeping client_attestation uaHash consistent across mint and inference calls.
+    // Use a consistent non-browser UA on Venice API subdomains to avoid Cloudflare 403s
+    // and keep client_attestation uaHash consistent across mint and inference calls.
     apiUserAgent: 'VeniceRelay/1.0',
     apiUserAgentHosts: ['outerface.venice.ai', 'api.venice.ai'],
   },
