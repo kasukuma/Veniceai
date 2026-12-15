@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import { isIP } from 'node:net';
 import { createProxyHandler, attachWebSocketProxy } from './src/proxy/proxyServer.ts';
 import { loadProxyConfig } from './src/proxy/proxyUtils.ts';
 
@@ -9,6 +10,30 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
+
+  app.get('/ip', async (_req, res) => {
+    try {
+      const response = await fetch('https://api.ipify.org', {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) {
+        throw new Error(`IP lookup failed with status ${response.status}`);
+      }
+
+      const ip = (await response.text()).trim();
+      if (isIP(ip) === 0) {
+        throw new Error('IP lookup returned an invalid address');
+      }
+
+      res.type('text/plain').send(`${ip}\n`);
+    } catch (err) {
+      console.error(
+        'Failed to look up server egress IP:',
+        err instanceof Error ? err.message : String(err)
+      );
+      res.status(502).type('text/plain').send('Failed to look up server egress IP');
+    }
+  });
 
   // Directly mount the transparent reverse proxy on `/` with zero landing or admin UI
   app.all('*', createProxyHandler(() => config));
